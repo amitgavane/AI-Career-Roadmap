@@ -17,10 +17,33 @@ const app = express();
 app.use(helmet());
 
 // CORS Configuration
-const allowedOrigin = process.env.CLIENT_URL || 'http://localhost:5173';
+const allowedOriginEnv = process.env.CLIENT_URL || 'http://localhost:5173';
+const allowedOriginsList = allowedOriginEnv
+  .split(',')
+  .map((origin) => origin.trim().replace(/\/$/, ''))
+  .filter(Boolean);
+
 app.use(
   cors({
-    origin: allowedOrigin,
+    origin: (origin, callback) => {
+      // Allow server-to-server, curl, or requests with no Origin header
+      if (!origin) return callback(null, true);
+
+      const normalizedOrigin = origin.replace(/\/$/, '');
+
+      if (
+        allowedOriginsList.includes(normalizedOrigin) ||
+        normalizedOrigin.endsWith('.vercel.app') ||
+        normalizedOrigin.endsWith('.onrender.com') ||
+        /^https?:\/\/localhost(:\d+)?$/.test(normalizedOrigin) ||
+        /^https?:\/\/127\.0\.0\.1(:\d+)?$/.test(normalizedOrigin)
+      ) {
+        return callback(null, true);
+      }
+
+      console.warn(`[CORS Blocked] Origin not allowed: ${origin}`);
+      return callback(new Error(`Origin ${origin} is not allowed by CORS policy.`));
+    },
     credentials: true,
   })
 );
